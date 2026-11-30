@@ -213,6 +213,9 @@ want to nudge one up the list?
 - ✅ **Live Preview in the page panel** (1.0) — the panel's body
   is a real Live Preview editor, so notes stay formatted while you edit
   them.
+- ✅ **Clickable links** (1.2) — note links, Markdown links and URLs open
+  straight from pills, text cells, group headers and the page panel,
+  showing the note's name or the link's label instead of raw syntax.
 - 🔵 **Per-group calculations** (next) — a Calculate row under each group
   when the base is grouped, the way Notion does it.
 - ⚪️ **Board & gallery views** (exploring) — Kanban boards and card

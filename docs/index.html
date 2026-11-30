@@ -77,7 +77,8 @@
 				forever — or recolor any value yourself with the built-in
 				color picker: Notion's palette, or any custom color you
 				pick. Tag pills stay clickable: they open Obsidian's search
-				for that tag.</p>
+				for that tag. Links — <code>[[notes]]</code>, Markdown links
+				and URLs — show their name or label and open on click.</p>
 			</div>
 			<div class="card">
 				<span class="pill yellow">Editing</span>
@@ -105,7 +106,8 @@
 				<span class="pill pink">Groups</span>
 				<h3>Grouping support</h3>
 				<p>Respects the Bases <em>group by</em> configuration, with
-				Notion-style group headers and counts.</p>
+				Notion-style group headers and counts. Group by a property of
+				note links and each header opens its note.</p>
 			</div>
 			<div class="card">
 				<span class="pill orange">Options</span>
@@ -194,6 +196,14 @@
 					<p>The panel's body is Obsidian's own Live Preview editor, so
 						notes stay formatted while you edit them.</p>
 				</li>
+				<li class="done">
+					<div class="head"><strong>Clickable links</strong>
+						<span class="marker done">1.2 · shipped</span></div>
+					<p>Note links, Markdown links and URLs open straight from
+						pills, text cells, group headers and the page panel, showing
+						the note's name or the link's label instead of raw
+						syntax.</p>
+				</li>
 				<li class="next">
 					<div class="head"><strong>Per-group calculations</strong>
 						<span class="marker next">Next up</span></div>
@@ -221,8 +231,39 @@
 
 			<details class="release" open>
 				<summary>
-					<span class="ver">1.1.0</span>
+					<span class="ver">1.2.0</span>
 					<span class="tag">Latest</span>
+					<span class="tag major">Major</span>
+				</summary>
+				<div class="body">
+					<p class="headline"><strong>New — Markdown links and
+						URLs.</strong> A property holding a Markdown link, like
+						<code>[Understanding PKM](https://www.youtube.com/…)</code>, used
+						to show the raw Markdown. It now shows just the label and opens
+						the link when clicked, in pills, text cells and the page panel.
+						Bare URLs in pills open too. Clicking the empty part of a cell
+						still edits it, and the editor shows the full Markdown.</p>
+					<p class="headline"><strong>New — clickable group
+						headers.</strong> When a table is grouped by a property that
+						holds note links, like <code>objective: "[[Objective]]"</code>,
+						each group header shows the note's name and opens the note when
+						clicked, as in the built-in table.</p>
+					<ul>
+						<li>Dragging a column narrower after it had already been
+							resized left the column border behind the pointer. The border
+							now follows the pointer in both directions.</li>
+						<li>Clicking an empty text or number cell opened the editor with
+							"null" in it.</li>
+						<li>An empty item in a list property, such as a bare
+							<code>- </code> left by a template, no longer shows a "null"
+							pill in the page panel.</li>
+					</ul>
+				</div>
+			</details>
+
+			<details class="release">
+				<summary>
+					<span class="ver">1.1.0</span>
 					<span class="tag major">Major</span>
 				</summary>
 				<div class="body">
