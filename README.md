@@ -58,9 +58,12 @@ centered Notion-style panel:
   `file.tags`, or any tag-typed value) opens the search pane for that tag
   when clicked, exactly like tags in the built-in table and in your
   notes. It works in group headers and in the page panel too.
-- **Clickable note links** — a pill holding a link (`[[Projects/Launch]]`,
-  `[[note|alias]]`) shows the note's name or alias and opens the note
-  when clicked; Cmd/Ctrl-click opens it in a new tab.
+- **Clickable links** — a pill holding a note link (`[[Projects/Launch]]`,
+  `[[note|alias]]`), a Markdown link (`[Title](https://…)`) or a URL shows
+  the note's name or the link's label and opens it when clicked;
+  Cmd/Ctrl-click opens it in a new tab. Text cells show Markdown links as
+  links too, and when the table is grouped by a property that holds note
+  links, each group header opens its note.
 - **Inline editing** — click a cell to edit text and numbers in a
   floating input; checkboxes toggle in place. Pill cells — `tags`
   included — open a select-style menu listing every value already used
@@ -219,6 +222,28 @@ want to nudge one up the list?
 
 The full history and downloadable builds are on the
 [Releases page](https://github.com/FrancescoUmberto/GoodBases/releases).
+
+### 1.2.0
+
+**🔗 New — Markdown links and URLs.** A property holding a Markdown
+link, like `[Understanding PKM](https://www.youtube.com/…)`, used to show
+the raw Markdown. It now shows just the label and opens the link when
+clicked, in pills, text cells and the page panel. Bare URLs in pills open
+too. Clicking the empty part of a cell still edits it, and the editor
+shows the full Markdown. (#5)
+
+**🗂️ New — clickable group headers.** When a table is grouped by a
+property that holds note links, like `objective: "[[Objective]]"`, each
+group header shows the note's name and opens the note when clicked, as
+in the built-in table. (#12)
+
+- **Fixed:** dragging a column narrower after it had already been
+  resized left the column border behind the pointer. The border now
+  follows the pointer in both directions. (#13)
+- **Fixed:** clicking an empty text or number cell opened the editor
+  with "null" in it. (#6)
+- **Fixed:** an empty item in a list property, such as a bare `- ` left
+  by a template, no longer shows a "null" pill in the page panel. (#6)
 
 ### 1.1.0
 
