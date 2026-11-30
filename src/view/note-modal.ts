@@ -25,6 +25,7 @@ import {
 } from 'obsidian';
 import { LOG_PREFIX } from '../constants';
 import { splitFrontmatter } from '../lib/frontmatter';
+import { ParsedLink, hasMarkdownLink, openLink, parseLink, renderLinkedText } from '../lib/links';
 import { openTagSearch } from '../lib/tag-search';
 import { createLiveEditor, LiveEditor } from './live-editor';
 
@@ -322,15 +323,29 @@ export class NotePageModal extends Modal {
 
 		// ---- Pills: open the select editor ----
 		if (isPill) {
-			const items = Array.isArray(value)
-				? value.map((v) => this.formatScalar(v))
-				: (this.isEmpty(value) ? [] : [this.formatScalar(value)]);
+			// Empty list items (a template's bare `- `) are YAML nulls; skip
+			// them like the table does rather than showing a "null" pill.
+			const items = (Array.isArray(value) ? value : [value])
+				.filter((v) => !this.isEmpty(v))
+				.map((v) => this.formatScalar(v));
 			for (const item of items) {
 				const pill = valueEl.createSpan({ cls: 'ntn-pill' });
 				this.deps.applyColor(pill, item);
+				// A tag or link pill acts on its own click (the panel steps
+				// aside when that opens something behind it); the row's empty
+				// space still opens the editor.
+				const link = isTags ? null : parseLink(item);
+				if (link) {
+					pill.setText(link.label);
+					pill.addClass('ntn-link-pill');
+					pill.setAttr('title', link.target);
+					pill.addEventListener('click', (evt) => {
+						evt.stopPropagation();
+						this.followLink(link, evt);
+					});
+					continue;
+				}
 				pill.setText(item.replace(/^#/, ''));
-				// A tag pill searches on click (and closes the panel); the
-				// row's empty space still opens the editor.
 				if (isTags) this.makeTagPill(pill, item);
 			}
 			if (!items.length) this.renderEmpty(valueEl);
@@ -361,8 +376,15 @@ export class NotePageModal extends Modal {
 		}
 
 		const text = this.isEmpty(value) ? '' : this.formatScalar(value);
-		if (text) valueEl.createSpan({ text });
-		else this.renderEmpty(valueEl);
+		if (text && typeof value === 'string' && hasMarkdownLink(text)) {
+			// `[label](url)` shows as a link, like in the table; clicking it
+			// follows the link, clicking the rest of the row edits the raw text.
+			renderLinkedText(valueEl.createSpan(), text, (link, evt) => this.followLink(link, evt));
+		} else if (text) {
+			valueEl.createSpan({ text });
+		} else {
+			this.renderEmpty(valueEl);
+		}
 		valueEl.addClass('ntn-page-prop-editable');
 
 		// ---- Dates: open the calendar editor ----
@@ -398,6 +420,17 @@ export class NotePageModal extends Modal {
 			evt.stopPropagation();
 			if (openTagSearch(this.app, tag)) this.close();
 		});
+	}
+
+	/**
+	 * Follow a link from a property row. A note — or a URL opened inside
+	 * Obsidian with a modified click — appears in the workspace behind the
+	 * panel, so the panel closes first (flushing pending edits via onClose);
+	 * a plain click on a URL goes to the browser and leaves the panel open.
+	 */
+	private followLink(link: ParsedLink, evt: MouseEvent): void {
+		if (!link.external || Keymap.isModEvent(evt)) this.close();
+		openLink(this.app, link, this.file.path, evt);
 	}
 
 	/** Swap a property row's value for an input; Enter/blur commits, Esc cancels. */

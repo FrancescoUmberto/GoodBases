@@ -446,6 +446,15 @@
 	border-bottom: 1px solid var(--ntn-border);
 }
 
+/* The group key's pills — one, or one per item when grouping by a list —
+   kept on the header's line, before the count. */
+.ntn-group-pills {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	vertical-align: middle;
+}
+
 .ntn-group-count {
 	margin-left: 8px;
 	color: var(--ntn-text-muted);

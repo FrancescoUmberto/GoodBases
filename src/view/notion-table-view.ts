@@ -16,8 +16,8 @@ import {
 	NumberValue,
 	Platform,
 	QueryController,
+	StringValue,
 	TFile,
-	TagValue,
 	setIcon,
 } from 'obsidian';
 import { LOG_PREFIX, NOTION_TABLE_VIEW } from '../constants';
@@ -44,9 +44,10 @@ import {
 import { PinnedColors, applyPillColor, parseColorSpec } from '../lib/colors';
 import { splitDateTime } from '../lib/dates';
 import { PillDetection, computePillProps, parsePinnedColors } from '../lib/pills';
+import { hasMarkdownLink, openLink, parseLink, renderLinkedText } from '../lib/links';
 import { isDateWidget, propertyWidget } from '../lib/property-types';
 import { openTagSearch } from '../lib/tag-search';
-import { valueToItems, valueToStrings } from '../lib/values';
+import { ValueItem, valueToItems, valueToStrings } from '../lib/values';
 import { DateEditor } from './date-editor';
 import { FloatingEditor } from './floating-editor';
 import { NotePageModal, OpenDateOpts, OpenSelectOpts } from './note-modal';
@@ -191,12 +192,15 @@ export class NotionTableView extends BasesView {
 			if (group.hasKey() && group.key) {
 				const gRow = tbody.createEl('tr', { cls: 'ntn-group-row' });
 				const gCell = gRow.createEl('td', { attr: { colspan: String(colCount) } });
-				const keyText = group.key.toString();
-				const isTag = group.key instanceof TagValue;
-				const pill = gCell.createSpan({ cls: 'ntn-pill' });
-				this.applyPillColor(pill, keyText);
-				pill.setText(isTag ? keyText.replace(/^#/, '') : keyText);
-				if (isTag) this.makeTagPill(pill, keyText);
+				// The key renders like a cell's pills: a tag searches, and a
+				// link (grouping by a `[[note]]` property) opens its note, as
+				// core's group headers do. Links resolve from a note of the
+				// group, which is where the link was written.
+				const pills = gCell.createSpan({ cls: 'ntn-group-pills' });
+				const sourcePath = group.entries[0]?.file.path ?? '';
+				for (const item of valueToItems(group.key)) {
+					this.renderPill(pills, item, sourcePath);
+				}
 				gCell.createSpan({ cls: 'ntn-group-count', text: String(group.entries.length) });
 			}
 			for (const entry of group.entries) {
@@ -591,15 +595,19 @@ export class NotionTableView extends BasesView {
 	}
 
 	/**
-	 * Every `td` of one column, plus its header. Group rows hold a single
-	 * `colspan` cell, so only `.ntn-row`s carry a td at this index.
+	 * Every `td` of one column, plus its header — body rows AND the Calculate
+	 * footer. Group rows hold a single `colspan` cell, so they're skipped.
+	 * Missing a row is not cosmetic: its cell keeps the column's OLD inline
+	 * `min-width`, which holds the whole column at the old width, so dragging
+	 * a resized column narrower left the border behind the pointer (#13).
 	 */
 	private columnCells(th: HTMLElement, colIndex: number): HTMLElement[] {
 		const cells: HTMLElement[] = [th];
 		const table = th.closest('table');
 		if (!table) return cells;
+		const nth = `td:nth-child(${colIndex + 1})`;
 		const tds = table.querySelectorAll<HTMLElement>(
-			`tr.ntn-row > td:nth-child(${colIndex + 1})`,
+			`tr.ntn-row > ${nth}, tr.ntn-calc-row > ${nth}`,
 		);
 		tds.forEach((td) => cells.push(td));
 		return cells;
@@ -624,27 +632,10 @@ export class NotionTableView extends BasesView {
 		if (this.pills.pillProps.has(prop)) {
 			const wrap = td.createDiv({ cls: 'ntn-pills' });
 			for (const item of valueToItems(value)) {
-				const pill = wrap.createSpan({ cls: 'ntn-pill' });
-				this.applyPillColor(pill, item.text);
-				// A `[[path]]` / `[[path|alias]]` item renders as the note's name
-				// (or alias) and opens the note; the cell's empty space still edits.
-				const link = /^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]$/.exec(item.text.trim());
-				if (link) {
-					const target = link[1].trim();
-					pill.setText(link[2] || target.split('/').pop() || target);
-					pill.addClass('ntn-link-pill');
-					pill.setAttr('title', target);
-					pill.addEventListener('click', (evt) => {
-						evt.stopPropagation();
-						void this.app.workspace.openLinkText(target, entry.file.path, evt.ctrlKey || evt.metaKey);
-					});
-					continue;
-				}
-				pill.setText(item.text.replace(/^#/, ''));
-				if (item.isTag) this.makeTagPill(pill, item.text);
+				this.renderPill(wrap, item, entry.file.path);
 			}
-			// Tags included: a tag pill itself searches on click (see
-			// makeTagPill), the cell's empty space opens the editor.
+			// Tags and links included: such a pill acts on its own click (see
+			// renderPill), the cell's empty space opens the editor.
 			if (editable) {
 				td.addClass('ntn-editable');
 				td.addEventListener('click', () =>
@@ -673,7 +664,16 @@ export class NotionTableView extends BasesView {
 
 		// ---- Plain values: native render, click-to-edit for note.* ----
 		const cellEl = td.createDiv({ cls: 'ntn-cell' });
-		if (value !== null) {
+		// Bases hands an empty cell over as a `NullValue`, not `null` — its
+		// text is "null", which must never reach the cell or an editor.
+		const isEmpty = value === null || value instanceof NullValue;
+		const text = isEmpty ? '' : value.toString();
+		if (value instanceof StringValue && hasMarkdownLink(text)) {
+			// Core leaves a Markdown link (`[label](url)`) as raw text; show
+			// the label as a link instead. Editing still shows the raw text.
+			renderLinkedText(cellEl, text, (link, evt) =>
+				openLink(this.app, link, entry.file.path, evt));
+		} else if (value !== null) {
 			value.renderTo(cellEl, this.app.renderContext);
 		}
 		if (!editable) return;
@@ -682,8 +682,6 @@ export class NotionTableView extends BasesView {
 		// ---- Dates: the calendar editor ----
 		// A cell holding a date value, or an empty cell of a property the
 		// vault registers as a date (so the first date can be picked too).
-		// Bases hands an empty cell over as a `NullValue`, not `null`.
-		const isEmpty = value === null || value instanceof NullValue;
 		const isDate = value instanceof DateValue ||
 			(isEmpty && isDateWidget(propertyWidget(this.app, propName)));
 		if (isDate) {
@@ -691,7 +689,7 @@ export class NotionTableView extends BasesView {
 				anchor: td,
 				file: entry.file,
 				propName,
-				current: value === null || value instanceof NullValue ? '' : value.toString(),
+				current: text,
 			}));
 			this.editor?.reanchorIfMatches(td, entry.file.path, prop);
 			return;
@@ -701,7 +699,7 @@ export class NotionTableView extends BasesView {
 		td.addEventListener('click', (evt) => {
 			// Don't hijack clicks on links rendered inside the cell.
 			if ((evt.target as HTMLElement).closest('a')) return;
-			this.editCell(td, entry, propName, value ? value.toString() : '', kind);
+			this.editCell(td, entry, propName, text, kind);
 		});
 	}
 
@@ -904,6 +902,30 @@ export class NotionTableView extends BasesView {
 				),
 			closeEditor: () => this.closeEditor(),
 		}).open();
+	}
+
+	/**
+	 * One pill for one value item. A link — `[[note]]`, `[label](url)` or a
+	 * bare URL — shows its label and opens on click; a real tag searches the
+	 * vault (makeTagPill). Either click stops at the pill, so it never also
+	 * opens the cell's select editor — the cell's empty space does that.
+	 */
+	private renderPill(container: HTMLElement, item: ValueItem, sourcePath: string): void {
+		const pill = container.createSpan({ cls: 'ntn-pill' });
+		this.applyPillColor(pill, item.text);
+		const link = item.isTag ? null : parseLink(item.text);
+		if (link) {
+			pill.setText(link.label);
+			pill.addClass('ntn-link-pill');
+			pill.setAttr('title', link.target);
+			pill.addEventListener('click', (evt) => {
+				evt.stopPropagation();
+				openLink(this.app, link, sourcePath, evt);
+			});
+			return;
+		}
+		pill.setText(item.text.replace(/^#/, ''));
+		if (item.isTag) this.makeTagPill(pill, item.text);
 	}
 
 	/**
